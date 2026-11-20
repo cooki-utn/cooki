@@ -134,12 +134,13 @@ $imanesColor = function (): void {
                 <span class="iman-sonido__texto">Sonidos</span>
               </button>
               <?php /* Volumen: se guarda en la cuenta. Sin JavaScript no hay sonidos, así que la barra no aparece */ ?>
-              <label class="volumen" hidden>
-                <span class="volumen__texto">Volumen</span>
-                <input class="volumen__barra" type="range" min="0" max="100" step="5" value="<?= e(Sesion::volumen()) ?>"
-                       name="volumen" form="form-preferencias">
-                <output class="volumen__valor"><?= e(Sesion::volumen()) ?></output>
-              </label>
+              <?php /* Un label envuelve un solo control: el número (output) queda al lado, unido por for (W3C) */ ?>
+              <div class="volumen" hidden>
+                <label class="volumen__texto" for="volumen-barra">Volumen</label>
+                <input class="volumen__barra" id="volumen-barra" type="range" min="0" max="100" step="5"
+                       value="<?= e(Sesion::volumen()) ?>" name="volumen" form="form-preferencias">
+                <output class="volumen__valor" for="volumen-barra"><?= e(Sesion::volumen()) ?></output>
+              </div>
               <?php /* Salir: con JavaScript pregunta "¿Seguro?" en el mismo lugar antes de cerrar la sesión */ ?>
               <form class="salir" method="post" action="<?= e(url('salir.php')) ?>">
                 <?= Sesion::campoCsrf() ?>
@@ -171,11 +172,11 @@ $imanesColor = function (): void {
               <button class="iman-sonido" type="button" aria-pressed="false" hidden>
                 <span class="iman-sonido__texto">Sonidos</span>
               </button>
-              <label class="volumen" hidden>
-                <span class="volumen__texto">Volumen</span>
-                <input class="volumen__barra" type="range" min="0" max="100" step="5" value="50">
-                <output class="volumen__valor">50</output>
-              </label>
+              <div class="volumen" hidden>
+                <label class="volumen__texto" for="volumen-barra">Volumen</label>
+                <input class="volumen__barra" id="volumen-barra" type="range" min="0" max="100" step="5" value="50">
+                <output class="volumen__valor" for="volumen-barra">50</output>
+              </div>
               <p class="cuenta__nota">Con una cuenta, el color queda guardado en todos tus dispositivos.</p>
             </div>
           </details>

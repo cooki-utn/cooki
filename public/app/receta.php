@@ -177,7 +177,7 @@ require parcial('encabezado');
     <section class="tarjeta" id="ingredientes">
       <h2>Ingredientes</h2>
       <?php /* Porciones: − y + son enlaces (andan sin JavaScript); las cantidades y los pasos se recalculan */ ?>
-      <p class="porciones" aria-label="Porciones">
+      <p class="porciones" role="group" aria-label="Porciones">
         <a class="porciones__boton<?= $porciones <= Porciones::MINIMO ? ' porciones__boton--tope' : '' ?>"
            href="<?= e($enlacePorciones(max(Porciones::MINIMO, $porciones - 1))) ?>" aria-label="Una porción menos">−</a>
         <span class="porciones__numero"><strong><?= $porciones ?></strong> porci<?= $porciones === 1 ? 'ón' : 'ones' ?></span>

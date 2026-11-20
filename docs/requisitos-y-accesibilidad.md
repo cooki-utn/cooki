@@ -48,6 +48,25 @@ Cuando corresponda, utilizar la opción de validar mediante entrada directa o ar
 
 Registrar para cada página la fecha de validación, los errores encontrados y las correcciones realizadas. No declarar una página validada hasta haber realizado la comprobación.
 
+### Resultados del 20/11/2026 (cierre del incremento 3)
+
+Se validó el HTML que genera cada página (con la base de ejemplo, el plan armado, la lista con ítems y dos recetas
+de IA guardadas) con el validador Nu de W3C en Docker (`ghcr.io/validator/validator`, sin conexión a internet).
+En las mismas páginas se corrió axe-core 4.10 (WCAG 2.1 A y AA y buenas prácticas) a 1280 px y a 390 px de ancho.
+
+| Páginas (27) | W3C | axe-core |
+|---|---|---|
+| Sin cuenta: inicio, ingresar, crear cuenta, contacto, quiénes somos, ¿olvidaste tu contraseña? | 0 errores | 0 problemas |
+| Usuario: Mi cocina, Mi despensa, Recetas, receta, modo cocina, plan, lista, dos recetas de IA (nueva y adaptada), Mis recetas de IA, Mis preferencias, Mi cuenta, bienvenida, contacto | 0 errores | 0 problemas |
+| Administración: panel, IA, recetas, editar receta, ingredientes, usuarios, consultas | 0 errores | 0 problemas |
+
+Errores encontrados en la primera pasada y corregidos (los dos venían de antes del incremento 3):
+
+- **El volumen del menú de la cuenta** (en todas las páginas): un `<label>` envolvía la barra y el número, y un label
+  puede tener un solo control. Ahora el label es solo la palabra "Volumen", unida a la barra con `for`, y el número
+  es un `<output for>` al lado (`src/Vistas/encabezado.php`).
+- **Las porciones de la receta:** `aria-label` en un `<p>` sin rol. Ahora tiene `role="group"` (`public/app/receta.php`).
+
 ## 5. Pruebas automáticas
 
 Ejecutar desde la raíz del proyecto:
