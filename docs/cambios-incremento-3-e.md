@@ -14,6 +14,7 @@
 | Mis recetas de IA desde Recetas | Botón **Ver mis recetas de IA (N)** arriba de los resultados | `app/recetas.php` |
 | Recetas ordenadas por lo que tenés | El orden por defecto es **Por lo que tengo**: primero **Tenés todo**, después **Te falta 1**, **Te faltan pocas cosas** (2 o 3) y **Te faltan muchas cosas**, con un título por grupo como en Mi cocina; adentro de cada grupo, por puntaje (lo que vence, tus gustos). Cada tarjeta lleva el cartel con un puntito de semáforo. "A a la Z" y "Más rápidas primero" siguen | `app/recetas.php`, `Dominio/Puntaje.php`, `tarjeta-receta.php` |
 | No saltear pasos | Si se marca un paso y falta uno anterior, aparece una nota: "Te faltan los pasos 1 y 2. ¿Marcás el paso 3 igual?" con **Marcar también los anteriores**, **Marcar solo el paso 3** y **Cancelar**. En el modo cocina y en los pasos de cualquier receta. Sin JavaScript, la pregunta aparece dentro del paso | `cocinar.php`, `cocina-modo.js`, `receta.js`, `sitio.js`, `Dominio/Pasos.php` |
+| Validación W3C | Este PR suma el arreglo de la rama `fix/w3c`: el volumen del menú (un `label` envolvía dos controles) y las porciones de la receta (`aria-label` en un `<p>` sin rol). Con eso, el validador Nu da 0 errores (ver [requisitos-y-accesibilidad.md](requisitos-y-accesibilidad.md)) | `encabezado.php`, `app/receta.php` |
 | Enlace al guardar | Al guardar (o sacar) una receta de IA, el aviso trae **Ver mis recetas de IA →**. `Sesion::avisar()` acepta un enlace opcional | `Sesion.php`, `encabezado.php`, `app/receta-ia.php` |
 
 ## 2. Base de datos
@@ -42,11 +43,12 @@ existe y no pasa nada):
 
 ## 5. Para subir al hosting
 
-Archivos (dentro de `htdocs/`):
+Archivos (dentro de `htdocs/`; ya subidos el 26/11, con el arreglo W3C):
 
 ```
 public/app/index.php
 public/app/recetas.php
+public/app/receta.php
 public/app/receta-ia.php
 public/app/cocinar.php
 public/css/estilos.css
