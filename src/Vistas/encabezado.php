@@ -186,5 +186,6 @@ $imanesColor = function (): void {
 </header>
 <main class="contenido" id="contenido">
 <?php foreach ($avisos as $aviso) : ?>
-  <p class="aviso aviso--<?= e($aviso['tipo']) ?>" role="<?= $aviso['tipo'] === 'error' ? 'alert' : 'status' ?>"><?= e($aviso['mensaje']) ?></p>
+  <p class="aviso aviso--<?= e($aviso['tipo']) ?>" role="<?= $aviso['tipo'] === 'error' ? 'alert' : 'status' ?>"><?= e($aviso['mensaje']) ?><?php if (isset($aviso['enlace'])) : ?>
+    <a class="aviso__enlace" href="<?= e(url($aviso['enlace'][0])) ?>"><?= e($aviso['enlace'][1]) ?></a><?php endif; ?></p>
 <?php endforeach; ?>

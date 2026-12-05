@@ -172,7 +172,9 @@ final class IaRepositorio
         $this->db->exec('DELETE FROM respuesta_ia WHERE creado_en < NOW() - INTERVAL ' . self::DIAS_CACHE . ' DAY');
         $this->db->exec(
             'DELETE FROM receta_ia WHERE guardada = 0 AND creado_en < NOW() - INTERVAL ' . self::DIAS_CACHE . ' DAY
-               AND id NOT IN (SELECT receta_ia_id FROM plan_comida WHERE receta_ia_id IS NOT NULL)'
+               AND id NOT IN (SELECT receta_ia_id FROM plan_comida WHERE receta_ia_id IS NOT NULL)
+               AND id NOT IN (SELECT receta_ia_id FROM sesion_cocina
+                               WHERE receta_ia_id IS NOT NULL AND estado = \'en_curso\')'
         );
     }
 

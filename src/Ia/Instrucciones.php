@@ -38,6 +38,10 @@ final class Instrucciones
             - Usá solo ingredientes de "despensa" y de "basicos", más como máximo 3 que no tenga.
             - Priorizá los que vencen antes ("vence_en_dias" más chico) y los que tiene en nivel "poco".
             - Respetá "opciones": porciones, minutos_max (preparación + cocción) y tipo.
+            - Si en "opciones" viene "usar_si_o_si", la receta tiene que llevar ese ingrediente (si no lo tiene,
+              cuenta entre los 3 que no tiene).
+            - Si en "opciones" viene "que_sea" (Sin huevo, Sin TACC, Sin lactosa o Vegetariana), la receta tiene que
+              cumplirlo con todos sus ingredientes.
             - No repitas ninguna receta de "evitar_titulos".
             - En "por_que" contá en una oración qué aprovecha de lo que vence o de lo que tiene.
             TXT;

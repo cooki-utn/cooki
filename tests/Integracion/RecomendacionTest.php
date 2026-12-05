@@ -85,6 +85,23 @@ final class RecomendacionTest extends TestCase
         $this->assertTrue($encontrada);
     }
 
+    public function testRecetasArrancaPorLoQueTengoConUnTituloPorGrupo(): void
+    {
+        $web = new Navegador();
+        $web->ingresar('maria@cooki.test', 'Usuario1234');
+        [, $html] = $web->get('app/recetas.php');
+        $todo = strpos($html, '>Tenés todo</h2>');
+        $falta1 = strpos($html, '>Te falta 1</h2>');
+        $this->assertNotFalse($todo, 'Primero las que tiene completas');
+        $this->assertNotFalse($falta1);
+        $this->assertLessThan($falta1, $todo);
+        $this->assertStringContainsString('cuanto-falta--todo', $html);
+        $this->assertStringContainsString('Ver mis recetas de IA', $html);
+        // De la A a la Z sigue estando, sin grupos
+        [, $html] = $web->get('app/recetas.php?orden=az');
+        $this->assertStringNotContainsString('>Tenés todo</h2>', $html);
+    }
+
     public function testElDetalleEscalaLasPorcionesYLosPasos(): void
     {
         $id = (int) Db::conexion()->query("SELECT id FROM receta WHERE slug = 'guiso-de-arroz'")->fetchColumn();

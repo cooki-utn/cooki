@@ -233,7 +233,8 @@ final class RecetaRepositorio
     {
         $consulta = $this->db->prepare(
             "SELECT DISTINCT receta_id FROM sesion_cocina
-             WHERE usuario_id = :usuario AND estado = 'completada' AND finalizada_en >= NOW() - INTERVAL 7 DAY"
+             WHERE usuario_id = :usuario AND receta_id IS NOT NULL AND estado = 'completada'
+               AND finalizada_en >= NOW() - INTERVAL 7 DAY"
         );
         $consulta->execute(['usuario' => $usuarioId]);
         return array_fill_keys(array_map('intval', $consulta->fetchAll(PDO::FETCH_COLUMN)), true);

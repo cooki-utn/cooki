@@ -46,4 +46,21 @@ final class Pasos
         }
         return implode("\n", $renglones);
     }
+
+    /**
+     * Antes de tildar un paso: los pasos anteriores que todavía no se hicieron (para avisar "te salteaste un paso").
+     * Sirve para los ids de paso del recetario y para los números de paso de una receta de la IA.
+     *
+     * @param list<int> $orden los pasos de la receta, en orden
+     * @param list<int> $hechos los que ya están tildados
+     * @return list<int> los anteriores a $paso que faltan, en orden (vacío si no falta ninguno o no es de la receta)
+     */
+    public static function faltanAntes(array $orden, array $hechos, int $paso): array
+    {
+        $posicion = array_search($paso, $orden, true);
+        if ($posicion === false) {
+            return [];
+        }
+        return array_values(array_diff(array_slice($orden, 0, $posicion), $hechos));
+    }
 }

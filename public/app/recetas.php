@@ -3,8 +3,9 @@
 /**
  * Catálogo de recetas con buscador (contenido principal para el usuario general).
  * Busca por título, descripción o ingrediente, y filtra por dificultad, etiqueta
- * y "solo lo que puedo hacer con mi despensa". Se ordena alfabéticamente, por recomendación
- * (puntaje: primero lo que se puede hacer y usa lo que vence) o por tiempo.
+ * y "solo lo que puedo hacer con mi despensa". Por defecto se ordena "por lo que tengo" (primero las que tenés
+ * todo, después "Te falta 1", "pocas" y "muchas", con un título por grupo; adentro, por puntaje), y si no
+ * alfabéticamente o por tiempo.
  *   POST accion=sugerir_tipo tipo=<texto>  → "¿Falta algún tipo?": queda como consulta de Contacto con el asunto
  *                                            "Sugerencia de tipo" (el administrador la ve y la responde en Consultas)
  */
@@ -15,8 +16,12 @@ require dirname(__DIR__, 2) . '/src/bootstrap.php';
 
 use Cooki\Db;
 use Cooki\Dominio\Paginacion;
+use Cooki\Dominio\Puntaje;
+use Cooki\Dominio\RecetaIa;
 use Cooki\Dominio\Tipos;
+use Cooki\Ia\Ia;
 use Cooki\Repositorios\ContactoRepositorio;
+use Cooki\Repositorios\IaRepositorio;
 use Cooki\Repositorios\PreferenciasRepositorio;
 use Cooki\Repositorios\RecetaRepositorio;
 use Cooki\Sesion;
@@ -60,17 +65,23 @@ $filtros = [
     'dieta' => $misDietas !== [] && (isset($_GET['dieta']) || !isset($_GET['dieta_enviada'])),
 ];
 $recetas = $repo->buscar($filtros, Sesion::idUsuario());
-$ordenes = ['az' => 'A a la Z', 'recomendadas' => 'Recomendadas para mí', 'rapidas' => 'Más rápidas primero'];
-$orden = isset($ordenes[$_GET['orden'] ?? '']) ? $_GET['orden'] : 'az';
+$ordenes = ['recomendadas' => 'Por lo que tengo', 'az' => 'A a la Z', 'rapidas' => 'Más rápidas primero'];
+// Por defecto, "Por lo que tengo": primero las que tenés todo y después a medida que falta más (como en Mi cocina)
+$orden = isset($ordenes[$_GET['orden'] ?? '']) ? $_GET['orden'] : 'recomendadas';
 if ($orden === 'recomendadas') {
-    // Las recomendadas (con su puntaje y avisos) primero, en su orden; después el resto, por lo que falta
+    // En cada grupo (Puntaje::CUANTO_FALTA), primero las de más puntaje (lo que vence, tus gustos...)
     $puntajes = [];
-    foreach ($repo->recomendadas(Sesion::idUsuario(), 1000) as $posicion => $fila) {
-        $puntajes[(int) $fila['id']] = $fila + ['posicion' => $posicion];
+    foreach ($repo->recomendadas(Sesion::idUsuario(), 1000) as $fila) {
+        $puntajes[(int) $fila['id']] = $fila;
     }
-    $recetas = array_map(fn ($r) => ($puntajes[(int) $r['id']] ?? []) + $r, $recetas);
-    usort($recetas, fn ($a, $b) => [$a['posicion'] ?? PHP_INT_MAX, $a['total'] - $a['tengo'], $a['titulo']]
-        <=> [$b['posicion'] ?? PHP_INT_MAX, $b['total'] - $b['tengo'], $b['titulo']]);
+    $recetas = array_map(
+        fn ($r) => ($puntajes[(int) $r['id']] ?? []) + $r + ['faltan' => (int) $r['total'] - (int) $r['tengo']],
+        $recetas
+    );
+    usort($recetas, fn ($a, $b) => Puntaje::compararPorLoQueTengo(
+        ['faltan' => $a['faltan'], 'puntaje' => $a['puntaje'] ?? null, 'titulo' => $a['titulo']],
+        ['faltan' => $b['faltan'], 'puntaje' => $b['puntaje'] ?? null, 'titulo' => $b['titulo']]
+    ));
 } elseif ($orden === 'rapidas') {
     usort($recetas, fn ($a, $b) => [(int) $a['minutos'], $a['titulo']] <=> [(int) $b['minutos'], $b['titulo']]);
 }
@@ -79,7 +90,33 @@ $paginacion = new Paginacion(count($recetas), 12, (int) ($_GET['pagina'] ?? 1));
 $enlace = fn (int $pagina): string => enlacePagina('app/recetas.php', $pagina);
 $etiquetas = $repo->etiquetas();
 $hayFiltros = $filtros['q'] !== '' || $filtros['dificultad'] || $filtros['etiqueta'] || $filtros['puedo']
-    || $filtros['favoritas'] || $orden !== 'az';
+    || $filtros['favoritas'] || $orden !== 'recomendadas';
+
+// La IA en Recetas: con lo que se buscó (si es un ingrediente del catálogo) y el tipo filtrado. Va arriba de los
+// resultados si se buscó o filtró algo; si no, abajo. Sin IA_CLAVE no aparece.
+$iaRestantes = null;
+if (Ia::disponible()) {
+    $ia = new Ia($db);
+    $iaRestantes = $ia->restantesHoy(Sesion::idUsuario());
+    $iaCon = $ia->ingredienteBuscado(Sesion::idUsuario(), $filtros['q']);
+    $iaNoBusca = $iaCon === null ? $filtros['q'] : '';
+    $tipoFiltrado = '';
+    foreach ($etiquetas as $etiqueta) {
+        if ((int) $etiqueta['id'] === $filtros['etiqueta']) {
+            $tipoFiltrado = $etiqueta['nombre'];
+        }
+    }
+    $iaEstilo = isset(RecetaIa::ESTILOS[$tipoFiltrado]) ? $tipoFiltrado : null;
+    $iaTipo = match ($tipoFiltrado) {
+        'dulce' => 'dulce',
+        Tipos::RAPIDA => 'rapida',
+        default => 'almuerzo_cena',
+    };
+    $consulta = (string) ($_SERVER['QUERY_STRING'] ?? '');
+    $iaVolver = 'app/recetas.php' . ($consulta !== '' ? '?' . $consulta : '');
+}
+$iaArriba = $filtros['q'] !== '' || $filtros['etiqueta'] !== 0;
+$cuantasIa = count((new IaRepositorio($db))->guardadas(Sesion::idUsuario()));
 
 $titulo = 'Recetas';
 require parcial('encabezado');
@@ -143,17 +180,45 @@ require parcial('encabezado');
 </form>
 
 <div class="catalogo__resultados">
-<p class="texto-suave" role="status"><?= count($recetas) ?> receta<?= count($recetas) === 1 ? '' : 's' ?><?= $hayFiltros ? ' encontrada' . (count($recetas) === 1 ? '' : 's') : '' ?></p>
+<div class="catalogo__arriba">
+  <p class="texto-suave" role="status"><?= count($recetas) ?> receta<?= count($recetas) === 1 ? '' : 's' ?><?= $hayFiltros ? ' encontrada' . (count($recetas) === 1 ? '' : 's') : '' ?></p>
+  <?php /* Las recetas de la IA que guardaste, además de en Mi cocina */ ?>
+  <a class="boton boton--secundario boton--chico catalogo__mis-ia" href="<?= e(url('app/mis-recetas-ia.php')) ?>">
+    <img src="<?= e(url('img/ia.svg')) ?>" alt="" width="26" height="26">
+    Ver mis recetas de IA<?= $cuantasIa > 0 ? ' (' . $cuantasIa . ')' : '' ?>
+  </a>
+</div>
+
+<?php if ($iaRestantes !== null && $iaArriba) : ?>
+  <?php require parcial('nota-ia'); ?>
+<?php endif; ?>
 
 <?php if ($recetas === []) : ?>
   <p class="vacio">No encontramos recetas con esos filtros. Probá con otra palabra o sacá algún filtro.</p>
 <?php else : ?>
-  <div class="grilla">
-    <?php foreach ($paginacion->cortar($recetas) as $receta) : ?>
-      <?php require parcial('tarjeta-receta'); ?>
-    <?php endforeach; ?>
-  </div>
+  <?php
+  /* Ordenadas por lo que tenés, van en grupos con título (como en Mi cocina); si no, una sola grilla */
+  $porGrupo = [];
+  foreach ($paginacion->cortar($recetas) as $receta) {
+      $grupo = $orden === 'recomendadas' ? Puntaje::cuantoFalta((int) $receta['total'] - (int) $receta['tengo']) : '';
+      $porGrupo[$grupo][] = $receta;
+  }
+  ?>
+  <?php foreach ($porGrupo as $grupo => $delGrupo) : ?>
+    <?php if ($grupo !== '') : ?>
+      <h2 class="grupo-recetas__titulo grupo-recetas__titulo--<?= e($grupo) ?>"><?= e(Puntaje::CUANTO_FALTA[$grupo]) ?></h2>
+    <?php endif; ?>
+    <div class="grilla">
+      <?php foreach ($delGrupo as $receta) : ?>
+        <?php require parcial('tarjeta-receta'); ?>
+      <?php endforeach; ?>
+    </div>
+  <?php endforeach; ?>
   <?php require parcial('paginacion'); ?>
+<?php endif; ?>
+
+<?php if ($iaRestantes !== null && !$iaArriba) : ?>
+  <?php require parcial('nota-ia'); ?>
 <?php endif; ?>
 
 <?php /* ¿Falta algún tipo? Le llega al administrador como una consulta (ver arriba). La nota va centrada y a los
@@ -183,4 +248,7 @@ require parcial('encabezado');
 </div>
 </div>
 <script src="<?= e(recurso('js/desplegable.js')) ?>" defer></script>
+<?php if ($iaRestantes !== null) : ?>
+  <script src="<?= e(recurso('js/ia.js')) ?>" defer></script>
+<?php endif; ?>
 <?php require parcial('pie'); ?>

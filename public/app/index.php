@@ -82,9 +82,16 @@ require parcial('encabezado');
 <div class="cocina">
 <div class="cocina__lateral">
 
-<?php /* "Hoy" (el plan), "Usalo pronto" y la nota de la lista de compras (se puede cerrar o apagar en Mis preferencias) */ ?>
+<?php /* "Hoy" (el plan), "Usalo pronto" y la nota de la lista de compras (se puede cerrar o apagar en Mis preferencias).
+         "Hoy" y la lista van primero en el HTML: en la vista normal flotan a la derecha y, si se despliegan, crecen
+         hacia abajo sin empujar "¿Qué querés usar?" (los stickers se acomodan alrededor). En el celular y en la
+         panorámica se ven después de "Usalo pronto" (order en el CSS). */ ?>
 <div class="cocina__notas">
-<section class="postit">
+<div class="cocina__columna">
+<?php require parcial('nota-hoy'); ?>
+<?php require parcial('nota-lista'); ?>
+</div>
+<section class="postit cocina__pronto">
   <span class="postit__chinche" aria-hidden="true"></span>
   <div class="postit__titulo">
     <h2>Usalo pronto</h2>
@@ -111,10 +118,6 @@ require parcial('encabezado');
     </ul>
   <?php endif; ?>
 </section>
-<div class="cocina__columna">
-<?php require parcial('nota-hoy'); ?>
-<?php require parcial('nota-lista'); ?>
-</div>
 </div>
 
 <section class="selector" aria-labelledby="titulo-selector">

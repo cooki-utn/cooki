@@ -6,12 +6,26 @@ Formato: decisiones tipo ADR (ver la guía de metodología del equipo, sección 
 
 ---
 
-## DEC-027 · AAAA-MM-DD · (título)
+## DEC-028 · AAAA-MM-DD · (título)
 - **Contexto:** 
 - **Decisión:** 
 - **Alternativas descartadas:** 
 - **Consecuencias:** 
 - **Participaron:** 
+
+---
+
+## DEC-027 · 2026-11-26 · Arreglos: la IA desde Recetas, paso a paso de la IA y no saltear pasos
+- **Contexto:** probando el sitio publicado aparecieron siete arreglos: las notas de Mi cocina empujaban el selector y dejaban un hueco; la IA solo se podía pedir desde Mi cocina; las recetas de la IA no tenían paso a paso; Recetas arrancaba de la A a la Z aunque hubiera recetas que se podían hacer ya; se podía tildar el paso 5 sin hacer el 4; y al guardar una receta de IA no había cómo ir a la lista.
+- **Decisión:**
+  - **La IA en Recetas sin texto libre.** Lo buscado solo se usa si es un ingrediente del catálogo (con sus sinónimos y en plural): va como `usar_si_o_si` y la receta que no lo use se rechaza. El tipo filtrado va como `que_sea` (vegetariana, sin TACC, sin lactosa y sin huevo se revisan con las mismas reglas que "Adaptar con IA") o elige el tipo (dulce, rápida). Si se buscó otra cosa ("tarta"), la nota lo dice y propone una receta con lo que hay.
+  - **Modo cocina de la IA en las mismas tablas.** `sesion_cocina` apunta a `receta` **o** a `receta_ia`; los pasos hechos de la IA van por número en `paso_ia_completado` (sus pasos están en el JSON). El descuento usa los ingredientes que la IA cruzó con el catálogo, con sus cantidades (ya son para sus porciones).
+  - **Recetas por lo que tengo, por defecto.** Primero el grupo (todo, falta 1, pocas, muchas) y adentro el puntaje (`Puntaje::compararPorLoQueTengo`). Antes, "Recomendadas" ordenaba solo por puntaje y una receta "Casi" que usa lo que vence podía quedar antes que una completa.
+  - **Saltear un paso pregunta**, no lo prohíbe: hay recetas en las que el orden no importa tanto. Tres opciones: también los anteriores, solo este o cancelar. Sin JavaScript, la pregunta va en la página (`cocinar.php?saltea=…`).
+  - **Las notas de Mi cocina flotan** (vista normal, desde 860 px) y el desplegable de la lista queda dentro de la nota: así crece hacia abajo y los stickers (inline-flex) se acomodan alrededor.
+- **Alternativas descartadas:** pasarle a la IA el texto del buscador (rompe la regla de "sin texto libre" de DEC-020); modo cocina de la IA solo en el navegador (sin descuento y sin seguir desde otro dispositivo); `paso_completado` con un número en lugar del id (perdía la clave foránea con `paso`); no dejar tildar un paso posterior (molesto si el orden no importa); una grilla de CSS para las notas (no deja que los stickers las rodeen).
+- **Consecuencias:** migración `011-cocinar-ia.sql` (27 tablas). `POST /api/ia/receta` suma `con` y `estilo`. `Sesion::avisar()` acepta un enlace. 7 pruebas nuevas (228).
+- **Participaron:** P2 (Mi cocina y Recetas) y P3 (IA, modo cocina y base)
 
 ---
 

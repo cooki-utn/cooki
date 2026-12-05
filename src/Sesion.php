@@ -198,14 +198,22 @@ final class Sesion
         }
     }
 
-    /** Guarda un mensaje para mostrar en la próxima página. Tipos: exito, error, info. */
-    public static function avisar(string $tipo, string $mensaje): void
+    /**
+     * Guarda un mensaje para mostrar en la próxima página. Tipos: exito, error, info.
+     * @param array{0: string, 1: string}|null $enlace [ruta, texto] de un enlace al final del aviso
+     */
+    public static function avisar(string $tipo, string $mensaje, ?array $enlace = null): void
     {
         self::iniciar();
-        $_SESSION['avisos'][] = ['tipo' => $tipo, 'mensaje' => $mensaje];
+        $_SESSION['avisos'][] = ['tipo' => $tipo, 'mensaje' => $mensaje]
+            + ($enlace === null ? [] : ['enlace' => $enlace]);
     }
 
-    /** @return list<array{tipo: string, mensaje: string}> Devuelve los avisos pendientes y los borra. */
+    /**
+     * Devuelve los avisos pendientes y los borra. "enlace" (opcional) es [ruta, texto]: va al final del aviso
+     * (por ejemplo, "Ver mis recetas de IA →" al guardar una receta de IA).
+     * @return list<array{tipo: string, mensaje: string, enlace?: array{0: string, 1: string}}>
+     */
     public static function avisos(): array
     {
         self::iniciar();

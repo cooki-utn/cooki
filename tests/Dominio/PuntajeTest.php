@@ -100,4 +100,28 @@ final class PuntajeTest extends TestCase
         usort($lista, [Puntaje::class, 'comparar']);
         $this->assertSame(['A', 'C', 'B'], array_column($lista, 'titulo'));
     }
+
+    public function testCuantoFaltaParaElCartelDeLaTarjeta(): void
+    {
+        $this->assertSame(
+            ['todo', 'falta1', 'pocas', 'pocas', 'muchas', 'muchas'],
+            array_map([Puntaje::class, 'cuantoFalta'], [0, 1, 2, 3, 4, 9])
+        );
+    }
+
+    public function testPorLoQueTengoPrimeroLasCompletasAunqueTenganMenosPuntaje(): void
+    {
+        $lista = [
+            ['faltan' => 2, 'puntaje' => 120, 'titulo' => 'Casi pero usa lo que vence'],
+            ['faltan' => 5, 'puntaje' => null, 'titulo' => 'Muchas'],
+            ['faltan' => 0, 'puntaje' => 80, 'titulo' => 'Completa B'],
+            ['faltan' => 0, 'puntaje' => 95, 'titulo' => 'Completa A'],
+            ['faltan' => 1, 'puntaje' => null, 'titulo' => 'Falta una'],
+        ];
+        usort($lista, [Puntaje::class, 'compararPorLoQueTengo']);
+        $this->assertSame(
+            ['Completa A', 'Completa B', 'Falta una', 'Casi pero usa lo que vence', 'Muchas'],
+            array_column($lista, 'titulo')
+        );
+    }
 }

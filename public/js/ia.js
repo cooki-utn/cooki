@@ -1,4 +1,4 @@
-// Pedidos a la IA (Mi cocina → "Pedirle una receta a la IA", "Pedir otra" en una receta de IA y
+// Pedidos a la IA (Mi cocina y Recetas → "Pedirle una receta a la IA", "Pedir otra" en una receta de IA y
 // "Adaptar con IA" y "¿Con qué lo reemplazo? (IA)" en una receta del recetario).
 // Sin JavaScript son formularios comunes a app/receta-ia.php. Acá van por la API (data-ia = su dirección),
 // se muestra "Pensando…" (aria-live, para los lectores de pantalla), se bloquea el botón para no pedir dos veces
@@ -42,7 +42,14 @@
         otra: { otra_de: Number(datos.id) },
         adaptar: { adaptacion: datos.adaptacion, porciones },
         reemplazo: { receta: Number(datos.receta), ingrediente: Number(datos.ingrediente), porciones },
-      }[datos.accion] ?? { porciones, minutos: Number(datos.minutos), tipo: datos.tipo };
+      }[datos.accion] ?? {
+        porciones,
+        minutos: Number(datos.minutos),
+        tipo: datos.tipo,
+        // Desde Recetas: el ingrediente buscado y el tipo filtrado (si hay)
+        ...(datos.con ? { con: Number(datos.con) } : {}),
+        ...(datos.estilo ? { estilo: datos.estilo } : {}),
+      };
 
       const nodosBoton = [...boton.childNodes];   // para devolverle el texto (con lo que leen los lectores)
       boton.disabled = true;
