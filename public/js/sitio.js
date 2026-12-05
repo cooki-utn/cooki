@@ -58,6 +58,51 @@ function pedirConfirmacion(form) {
   window.sonar?.('nota-despega');
   cancelar.focus();
 }
+// 2 b. "Te salteaste un paso" (modo cocina y pasos de una receta): la misma nota despegada, con tres botones.
+//    window.preguntarPasosAnteriores([2, 3], 4) devuelve una promesa con 'todos' (marcar también los
+//    anteriores), 'solo' (marcar solo este) o 'no' (cancelar).
+let notaPasos = null;
+window.preguntarPasosAnteriores = (faltan, paso) => new Promise((resolver) => {
+  if (typeof HTMLDialogElement !== 'function') {   // navegadores muy viejos, sin <dialog>
+    resolver(window.confirm(`Te falta un paso anterior. ¿Marcás el paso ${paso} igual?`) ? 'solo' : 'no');
+    return;
+  }
+  if (!notaPasos) {
+    notaPasos = document.createElement('dialog');
+    notaPasos.className = 'nota-despegada nota-confirmar nota-pasos';
+    notaPasos.setAttribute('aria-labelledby', 'nota-pasos-texto');
+    notaPasos.innerHTML = `
+      <div class="postit nota-confirmar__papel">
+        <span class="postit__chinche" aria-hidden="true"></span>
+        <p class="nota-confirmar__texto" id="nota-pasos-texto"><strong></strong> <span></span></p>
+        <div class="nota-confirmar__botones">
+          <button class="boton boton--secundario" type="button" value="no">Cancelar</button>
+          <button class="boton boton--secundario" type="button" value="solo"></button>
+          <button class="boton" type="button" value="todos">Marcar también los anteriores</button>
+        </div>
+      </div>`;
+    document.body.append(notaPasos);
+    notaPasos.addEventListener('click', (evento) => {
+      if (evento.target === notaPasos) notaPasos.close('no');
+      else if (evento.target.matches('button[value]')) notaPasos.close(evento.target.value);
+    });
+  }
+  const numeros = faltan.length === 1 ? String(faltan[0])
+    : `${faltan.slice(0, -1).join(', ')} y ${faltan[faltan.length - 1]}`;
+  notaPasos.querySelector('strong').textContent = faltan.length === 1
+    ? `Te falta el paso ${numeros}.` : `Te faltan los pasos ${numeros}.`;
+  notaPasos.querySelector('#nota-pasos-texto span').textContent = `¿Marcás el paso ${paso} igual?`;
+  notaPasos.querySelector('button[value="solo"]').textContent = `Marcar solo el paso ${paso}`;
+  notaPasos.onclose = () => {
+    if (notaPasos.returnValue === 'no' || !notaPasos.returnValue) window.sonar?.('nota-pega');
+    resolver(notaPasos.returnValue || 'no');
+  };
+  notaPasos.returnValue = '';
+  notaPasos.showModal();
+  window.sonar?.('nota-despega');
+  notaPasos.querySelector('button[value="todos"]').focus();
+});
+
 document.addEventListener('submit', (evento) => {
   const form = evento.target;
   if (!form.dataset.confirmar || form.dataset.confirmado) return;

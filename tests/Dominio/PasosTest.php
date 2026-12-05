@@ -29,4 +29,15 @@ final class PasosTest extends TestCase
         $this->assertSame("Hervir [⏱ 10 min]\nServir", $texto);
         $this->assertSame(600, Pasos::desdeTexto($texto)[0]['segundos']);
     }
+
+    public function testAvisaLosPasosAnterioresQueFaltan(): void
+    {
+        $orden = [11, 12, 13, 14];
+        $this->assertSame([], Pasos::faltanAntes($orden, [], 11), 'el primero nunca saltea nada');
+        $this->assertSame([], Pasos::faltanAntes($orden, [11, 12], 13), 'el que sigue');
+        $this->assertSame([12, 13], Pasos::faltanAntes($orden, [11], 14), 'saltea el 2 y el 3');
+        $this->assertSame([11], Pasos::faltanAntes($orden, [12, 13], 14), 'se olvidó el primero');
+        $this->assertSame([], Pasos::faltanAntes($orden, [], 99), 'un paso que no es de la receta');
+        $this->assertSame([1, 2], Pasos::faltanAntes([1, 2, 3], [], 3), 'con números (recetas de la IA)');
+    }
 }

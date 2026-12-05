@@ -7,6 +7,7 @@
  * Muestra los dibujos de hasta 5 ingredientes (y "+N" con el resto); los que faltan van en gris y tachados.
  */
 
+use Cooki\Dominio\Puntaje;
 use Cooki\Repositorios\RecetaRepositorio;
 
 $faltan = (int) $receta['total'] - (int) $receta['tengo'];
@@ -52,11 +53,14 @@ $maximo = 5;
     <?php if (!empty($receta['fuera_de_dieta'])) : ?>
       <span class="etiqueta etiqueta--error">No va con tu dieta</span>
     <?php endif; ?>
-    <?php if ($faltan <= 0) : ?>
-      <span class="etiqueta etiqueta--exito">Tenés todo</span>
-    <?php else : ?>
-      <span class="etiqueta<?= $faltan <= 2 ? ' etiqueta--alerta' : '' ?>">Tenés <?= e($receta['tengo']) ?> de <?= e($receta['total']) ?></span>
-    <?php endif; ?>
+    <?php /* Cuánto falta, con un semáforo (Puntaje::cuantoFalta): tenés todo, falta 1, pocas cosas o muchas */ ?>
+    <?php $cuantoFalta = Puntaje::cuantoFalta($faltan); ?>
+    <span class="etiqueta cuanto-falta cuanto-falta--<?= e($cuantoFalta) ?>"><?= e(match ($cuantoFalta) {
+        'todo' => 'Tenés todo',
+        'falta1' => 'Te falta 1',
+        'pocas' => 'Te faltan ' . $faltan,
+        default => 'Te faltan muchas (tenés ' . $receta['tengo'] . ' de ' . $receta['total'] . ')',
+    }) ?></span>
   </p>
   <?= tiposReceta(explode(', ', (string) $receta['etiquetas'])) ?>
 </article>

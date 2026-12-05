@@ -386,6 +386,7 @@ img { max-width: 100%; }
 .aviso--error { background: var(--color-error-fondo); color: var(--color-error); }
 .aviso--info { background: var(--color-postit); color: var(--color-texto); }
 .aviso--alerta { background: var(--color-alerta-fondo); color: var(--color-alerta); }
+.aviso__enlace { margin-left: 8px; font-weight: 800; color: inherit; white-space: nowrap; }
 
 /* ─────────────── Botones ─────────────── */
 .boton {
@@ -471,6 +472,16 @@ tr:last-child td { border-bottom: none; }
 .etiqueta--exito { background: var(--color-exito-fondo); color: var(--color-exito); }
 .etiqueta--alerta { background: var(--color-alerta-fondo); color: var(--color-alerta); }
 .etiqueta--error { background: var(--color-error-fondo); color: var(--color-error); }
+/* Cuánto falta para una receta: un puntito de semáforo delante del texto (verde, amarillo, naranja, rojo) */
+.cuanto-falta { display: inline-flex; align-items: center; gap: 6px; }
+.cuanto-falta::before {
+  content: ""; width: 10px; height: 10px; border-radius: 50%; flex: none;
+  background: var(--luz); box-shadow: 0 0 0 2px rgb(255 255 255 / 70%);
+}
+.cuanto-falta--todo { --luz: var(--color-exito); background: var(--color-exito-fondo); color: var(--color-exito); }
+.cuanto-falta--falta1 { --luz: #E2B100; background: var(--color-alerta-fondo); color: var(--color-alerta); }
+.cuanto-falta--pocas { --luz: #E57A1F; background: #FCE3CC; color: #8A3B00; }
+.cuanto-falta--muchas { --luz: var(--color-error); background: var(--color-error-fondo); color: var(--color-error); }
 
 /* Tipos de receta (PR D): la cinta con un sticker grande que sobresale a la izquierda */
 .tipos { display: flex; flex-wrap: wrap; gap: 12px 24px; margin: 10px 0 2px; padding: 0 0 0 12px; list-style: none; }
@@ -996,7 +1007,7 @@ td small { display: block; }
   [data-disposicion="panoramica"] .catalogo > .buscador { position: sticky; top: 16px; flex-direction: column; align-items: stretch; margin-bottom: 0; }
   [data-disposicion="panoramica"] .catalogo > .buscador { gap: 0; }
   [data-disposicion="panoramica"] .catalogo > .buscador .campo { flex: none; margin-bottom: 0; }
-  [data-disposicion="panoramica"] .catalogo__resultados > [role="status"] { margin-top: 0; }
+  [data-disposicion="panoramica"] .catalogo__arriba [role="status"] { margin-top: 0; }
 
   /* Despensa: más stickers por fila */
   [data-disposicion="panoramica"] #tabla-despensa tbody { grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); }
@@ -1086,6 +1097,15 @@ td > .acciones { flex-wrap: nowrap; }
 }
 .nota-confirmar__texto { margin: 0 0 18px; font: 700 1.75rem/1.15 var(--fuente-mano); }
 .nota-confirmar__botones { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+/* "Te salteaste un paso": el texto en dos renglones y los tres botones uno abajo del otro */
+.nota-pasos .nota-confirmar__texto strong { display: block; }
+.nota-pasos .nota-confirmar__texto span { font-size: 1.45rem; }
+.nota-pasos .nota-confirmar__botones { flex-direction: column-reverse; align-items: stretch; }
+/* Lo mismo sin JavaScript, dentro del paso (cocinar.php?saltea=…) */
+.saltea { margin-top: 12px; padding: 12px 14px; background: var(--color-alerta-fondo); color: var(--color-texto); border-radius: 6px; }
+.saltea p { margin: 0 0 10px; }
+.saltea__botones { display: flex; flex-wrap: wrap; gap: 8px; }
+.saltea__botones form { margin: 0; }
 
 /* Ver la contraseña: el ojo va adentro del campo, a la derecha */
 .con-ojo { position: relative; display: block; }
@@ -1320,6 +1340,17 @@ td > .acciones { flex-wrap: nowrap; }
 }
 .grupo-recetas--falta1 .grupo-recetas__titulo::before { background: radial-gradient(circle at 35% 30%, #FFE08A, #F2B705 70%); }
 .grupo-recetas--casi .grupo-recetas__titulo::before { background: radial-gradient(circle at 35% 30%, #FF9C8F, var(--color-marca) 70%); }
+/* Recetas, ordenadas "por lo que tengo": el mismo imán, con el color del cartel de cada tarjeta */
+.catalogo__resultados .grupo-recetas__titulo { display: flex; margin-top: 18px; }
+/* Arriba de los resultados: cuántas hay y "Ver mis recetas de IA" */
+.catalogo__arriba { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 8px; }
+.catalogo__arriba [role="status"] { margin: 0; }
+.catalogo__mis-ia { display: inline-flex; align-items: center; gap: 8px; }
+.catalogo__mis-ia img { width: 26px; height: 26px; }
+.catalogo__resultados > .nota-ia { margin: 26px 0 34px; }
+.grupo-recetas__titulo--falta1::before { background: radial-gradient(circle at 35% 30%, #FFE08A, #F2B705 70%); }
+.grupo-recetas__titulo--pocas::before { background: radial-gradient(circle at 35% 30%, #FFC48A, #E57A1F 70%); }
+.grupo-recetas__titulo--muchas::before { background: radial-gradient(circle at 35% 30%, #FF9C8F, var(--color-marca) 70%); }
 /* Avisos de la tarjeta: lo que vence que usa y con qué se reemplaza lo que falta */
 .tarjeta-receta__avisos { list-style: none; margin: 0; padding: 0; font-size: .9rem; line-height: var(--renglon); }
 .tarjeta-receta__avisos li { display: flex; gap: 6px; align-items: baseline; }
@@ -1915,6 +1946,38 @@ form.pensando button[aria-busy="true"] { cursor: progress; }
 .nota-hoy__cocinar { margin: 0; }
 .nota-hoy__ver { font-size: .95rem; }
 .cocina__columna > .nota-lista:has(.nota-lista__abierta[hidden]) { justify-self: start; }
+/* La columna va primero en el HTML (para poder flotar); apiladas, "Usalo pronto" se sigue viendo arriba */
+.cocina__columna { order: 2; }
+/* En Mi cocina, "Ver N más" alarga la nota (no cuelga por encima): así no tapa "¿Qué querés usar?" y, en la vista
+   normal, los stickers de abajo se corren para dejarle lugar */
+.cocina__columna .nota-lista__mas[open] { flex-basis: 100%; }
+.cocina__columna .nota-lista__desplegable {
+  position: static; max-height: none; overflow: visible; margin: 6px -22px 0; padding-bottom: 6px; box-shadow: none;
+}
+/* Vista normal, con lugar para las dos columnas: "Hoy" y la lista flotan a la derecha. Si se despliegan, crecen
+   hacia abajo por encima del espacio de "¿Qué querés usar?" sin empujarlo, y los stickers se reacomodan
+   alrededor (son inline-flex: los renglones se acortan al lado de la nota) */
+@media (min-width: 860px) {
+  .cocina__notas { display: block; }
+  .cocina__notas > .cocina__columna { float: right; width: 360px; margin-left: 28px; }
+  .cocina__notas > .cocina__columna:not(:has(.nota-plegable__abierta:not([hidden]), .nota-lista__abierta:not([hidden]))) { width: auto; }
+  .cocina__notas > .cocina__pronto { display: flow-root; max-width: none; }
+  .cocina__lateral .selector__form { display: block; }
+  .cocina__lateral .selector__form > * + * { margin-top: 12px; }
+  .cocina__lateral .selector__stickers { display: block; padding-top: 4px; }
+  .cocina__lateral .selector__sticker { display: inline-flex; vertical-align: top; margin: 14px 6px 4px; }
+  .cocina__lateral .selector__modo, .cocina__lateral .nota-ia { display: flow-root; }
+  .cocina__principal { clear: both; }
+}
+@media (min-width: 1100px) {
+  /* En la panorámica todo va en la columna angosta de la izquierda, uno abajo del otro */
+  [data-disposicion="panoramica"] .cocina__notas { display: flex; }
+  [data-disposicion="panoramica"] .cocina__notas > .cocina__columna { float: none; width: auto; margin-left: 0; }
+  [data-disposicion="panoramica"] .cocina__lateral .selector__form { display: grid; }
+  [data-disposicion="panoramica"] .cocina__lateral .selector__form > * + * { margin-top: 0; }
+  [data-disposicion="panoramica"] .cocina__lateral .selector__stickers { display: flex; }
+  [data-disposicion="panoramica"] .cocina__lateral .selector__sticker { display: flex; margin: 0; }
+}
 
 /* Arriba del plan: "Armá mi semana" y "Agregar lo que falta para la semana" */
 .plan-acciones { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px 34px; margin: 0 0 34px; }

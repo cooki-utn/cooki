@@ -3,11 +3,16 @@
 /**
  * Modo cocina: la receta paso a paso, con letra grande, temporizadores y lo que ya hiciste guardado en tu cuenta.
  *   POST accion=iniciar   receta, porciones   → empieza (o sigue) y abre cocinar.php?sesion=N
+ *   POST accion=iniciar   receta_ia           → lo mismo con una receta de la IA (con sus porciones)
  *   GET  sesion=N                             → la receta que estás cocinando
- *   POST accion=paso      sesion, paso, hecho → marca o desmarca un paso (cocinar.js lo hace sin recargar)
+ *   POST accion=paso      sesion, paso, hecho, confirmado → marca o desmarca un paso (cocina-modo.js lo hace sin
+ *                                               recargar). Si al marcarlo falta un paso anterior, pregunta antes:
+ *                                               confirmado=solo (marca este) o todos (también los anteriores)
+ *   GET  sesion=N&saltea=P                    → sin JavaScript, la pregunta de arriba en el paso P
  *   POST accion=terminar  sesion, descontar[] → termina y descuenta de la despensa lo que quedó tildado
  *   POST accion=abandonar sesion              → deja de cocinar sin descontar nada
- * El progreso vive en la base (sesion_cocina y paso_completado): sobrevive a recargar la página.
+ * El progreso vive en la base (sesion_cocina y paso_completado, o paso_ia_completado si la receta es de la IA):
+ * sobrevive a recargar la página.
  */
 
 declare(strict_types=1);
@@ -15,9 +20,11 @@ declare(strict_types=1);
 require dirname(__DIR__, 2) . '/src/bootstrap.php';
 
 use Cooki\Db;
+use Cooki\Dominio\Pasos;
 use Cooki\Dominio\Porciones;
 use Cooki\Repositorios\CocinaRepositorio;
 use Cooki\Repositorios\DespensaRepositorio;
+use Cooki\Repositorios\IaRepositorio;
 use Cooki\Repositorios\RecetaRepositorio;
 use Cooki\Sesion;
 
@@ -27,10 +34,62 @@ $db = Db::conexion();
 $cocina = new CocinaRepositorio($db);
 $idUsuario = Sesion::idUsuario();
 
+/**
+ * La receta de una sesión, del recetario o de la IA, con la misma forma (RecetaRepositorio::obtener()):
+ * en las de la IA, cada paso tiene como id su número (1 = el primero) y el temporizador sale de sus minutos.
+ * @param array<string, mixed> $sesion
+ * @return array<string, mixed>|null
+ */
+$recetaDeLaSesion = function (array $sesion) use ($db, $idUsuario): ?array {
+    if ($sesion['receta_ia_id'] === null) {
+        return (new RecetaRepositorio($db))->obtener((int) $sesion['receta_id'], $idUsuario);
+    }
+    $recetaIa = (new IaRepositorio($db))->receta($idUsuario, (int) $sesion['receta_ia_id']);
+    if ($recetaIa === null) {
+        return null;
+    }
+    $contenido = $recetaIa['contenido'];
+    $pasos = [];
+    foreach ($contenido['pasos'] as $n => $paso) {
+        $pasos[] = [
+            'id' => $n + 1,
+            'instruccion' => $paso['texto'],
+            'segundos_timer' => $paso['minutos'] === null ? null : (int) $paso['minutos'] * 60,
+        ];
+    }
+    return [
+        'id' => (int) $recetaIa['id'],
+        'titulo' => $recetaIa['titulo'],
+        'porciones_base' => (int) $contenido['porciones'],
+        'ingredientes' => array_map(fn (array $ing) => [
+            'nombre' => $ing['nombre'],
+            'cantidad' => $ing['cantidad'],
+            'unidad' => $ing['unidad'] === '' ? null : $ing['unidad'],
+            'es_opcional' => false,
+        ], $contenido['ingredientes']),
+        'pasos' => $pasos,
+        'es_ia' => true,
+    ];
+};
+/** Adónde se vuelve: la receta del recetario o la de la IA. */
+$paginaReceta = fn (array $sesion): string => $sesion['receta_ia_id'] === null
+    ? 'app/receta.php?id=' . $sesion['receta_id']
+    : 'app/receta-ia.php?id=' . $sesion['receta_ia_id'];
+
 if (esPost()) {
     Sesion::verificarCsrf();
     $accion = campo('accion');
     $sesionId = (int) ($_POST['sesion'] ?? 0);
+
+    if ($accion === 'iniciar' && (int) ($_POST['receta_ia'] ?? 0) > 0) {
+        // Una receta de la IA de esta persona, con las porciones con las que se armó
+        $recetaIa = (new IaRepositorio($db))->receta($idUsuario, (int) $_POST['receta_ia']);
+        if ($recetaIa === null) {
+            redirigir('error.php?motivo=no-encontrado');
+        }
+        $porciones = max(1, (int) $recetaIa['contenido']['porciones']);
+        redirigir('app/cocinar.php?sesion=' . $cocina->iniciarIa($idUsuario, (int) $recetaIa['id'], $porciones));
+    }
 
     if ($accion === 'iniciar') {
         $recetaId = (int) ($_POST['receta'] ?? 0);
@@ -43,7 +102,25 @@ if (esPost()) {
     }
 
     if ($accion === 'paso') {
-        $ok = $cocina->marcarPaso($idUsuario, $sesionId, (int) ($_POST['paso'] ?? 0), ($_POST['hecho'] ?? '') === '1');
+        $pasoId = (int) ($_POST['paso'] ?? 0);
+        $hecho = ($_POST['hecho'] ?? '') === '1';
+        // Si falta un paso anterior, primero se pregunta: '' = todavía no se preguntó (sin JavaScript),
+        // 'solo' = marcar solo este, 'todos' = marcar también los anteriores que faltaban
+        $confirmado = (string) ($_POST['confirmado'] ?? '');
+        $ok = true;
+        $sesionPaso = $cocina->obtener($idUsuario, $sesionId);
+        if ($hecho && $confirmado !== 'solo' && $sesionPaso !== null) {
+            $recetaPaso = $recetaDeLaSesion($sesionPaso);
+            $orden = array_map(fn ($p) => (int) $p['id'], $recetaPaso['pasos'] ?? []);
+            $faltan = Pasos::faltanAntes($orden, $sesionPaso['hechos'], $pasoId);
+            if ($faltan !== [] && $confirmado !== 'todos') {
+                redirigir('app/cocinar.php?sesion=' . $sesionId . '&saltea=' . $pasoId . '#paso-' . $pasoId);
+            }
+            foreach ($faltan as $anterior) {
+                $ok = $cocina->marcarPaso($idUsuario, $sesionId, $anterior, true) && $ok;
+            }
+        }
+        $ok = $cocina->marcarPaso($idUsuario, $sesionId, $pasoId, $hecho) && $ok;
         if (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fetch') {
             http_response_code($ok ? 204 : 400);
             exit;
@@ -68,7 +145,7 @@ if (esPost()) {
     if ($accion === 'abandonar') {
         $sesion = $cocina->obtener($idUsuario, $sesionId);
         $cocina->abandonar($idUsuario, $sesionId);
-        redirigir($sesion ? 'app/receta.php?id=' . $sesion['receta_id'] : 'app/index.php');
+        redirigir($sesion ? $paginaReceta($sesion) : 'app/index.php');
     }
     redirigir('app/index.php');
 }
@@ -79,9 +156,9 @@ if ($sesion === null) {
 }
 if ($sesion['estado'] !== 'en_curso') {
     // Ya terminada o abandonada: se vuelve a la receta, desde donde se puede empezar otra vez
-    redirigir('app/receta.php?id=' . $sesion['receta_id']);
+    redirigir($paginaReceta($sesion));
 }
-$receta = (new RecetaRepositorio($db))->obtener((int) $sesion['receta_id'], $idUsuario);
+$receta = $recetaDeLaSesion($sesion);
 if ($receta === null) {
     redirigir('error.php?motivo=no-encontrado');
 }
@@ -106,6 +183,16 @@ foreach ($pasos as $paso) {
     }
 }
 $cuantosHechos = count(array_filter($pasos, fn ($p) => isset($hechos[(int) $p['id']])));
+// Sin JavaScript, después de tocar "Listo" en un paso con otro anterior sin hacer: la pregunta va en ese paso
+$saltea = (int) ($_GET['saltea'] ?? 0);
+$faltanAntes = isset($hechos[$saltea]) ? []
+    : Pasos::faltanAntes(array_map(fn ($p) => (int) $p['id'], $pasos), $sesion['hechos'], $saltea);
+$numeroDe = array_flip(array_map(fn ($p) => (int) $p['id'], $pasos));   // id → posición (0 = el primero)
+$listaNumeros = function (array $ids) use ($numeroDe): string {
+    $numeros = array_map(fn ($id) => (string) ($numeroDe[$id] + 1), $ids);
+    $ultimo = array_pop($numeros);
+    return $numeros === [] ? (string) $ultimo : implode(', ', $numeros) . ' y ' . $ultimo;
+};
 $paraDescontar = $cocina->paraDescontar($idUsuario, (int) $sesion['id']);
 $nivelTexto = fn (array $estado): string => $estado['cantidad'] !== null
     ? DespensaRepositorio::textoCantidad($estado['cantidad'], $estado['unidad'])
@@ -115,12 +202,16 @@ $minutos = fn (int $segundos): string => sprintf('%d:%02d', intdiv($segundos, 60
 $titulo = 'Cocinando: ' . $receta['titulo'];
 require parcial('encabezado');
 ?>
-<?php $enlaceReceta = 'app/receta.php?id=' . $receta['id'] . '&porciones=' . $porciones; ?>
+<?php $enlaceReceta = isset($receta['es_ia']) ? $paginaReceta($sesion) : 'app/receta.php?id=' . $receta['id'] . '&porciones=' . $porciones; ?>
 <?= enlaceVolver($enlaceReceta, 'Volver a la receta', [[$enlaceReceta, 'La receta']]) ?>
 <div class="cocinar" data-sesion="<?= e($sesion['id']) ?>" data-csrf="<?= e($_SESSION['csrf']) ?>"
      data-accion="<?= e(url('app/cocinar.php')) ?>">
   <header class="cocinar__cabeza">
     <h1><?= e($receta['titulo']) ?></h1>
+    <?php if (isset($receta['es_ia'])) : ?>
+      <p class="sello-ia"><img src="<?= e(url('img/ia.svg')) ?>" alt="" width="36" height="36">
+        <span>Sugerida por IA · <strong>revisala antes de cocinar</strong></span></p>
+    <?php endif; ?>
     <p class="cocinar__datos">
       <span class="etiqueta"><?= $porciones ?> porci<?= $porciones === 1 ? 'ón' : 'ones' ?></span>
       <span class="cocinar__cuenta" aria-live="polite"><strong data-hechos><?= $cuantosHechos ?></strong> de <?= count($pasos) ?> pasos</span>
@@ -166,12 +257,34 @@ require parcial('encabezado');
             <input type="hidden" name="sesion" value="<?= e($sesion['id']) ?>">
             <input type="hidden" name="paso" value="<?= $id ?>">
             <input type="hidden" name="hecho" value="<?= $hecho ? '0' : '1' ?>">
+            <input type="hidden" name="confirmado" value="">
             <button class="boton paso-cocina__listo" type="submit" aria-pressed="<?= $hecho ? 'true' : 'false' ?>">
               <span class="paso-cocina__tilde" aria-hidden="true">✓</span>
               <span class="paso-cocina__etiqueta"><?= $hecho ? 'Hecho' : 'Listo' ?></span>
             </button>
           </form>
         </div>
+        <?php if ($id === $saltea && $faltanAntes !== []) : ?>
+          <?php /* Sin JavaScript: "Listo" en un paso con otros anteriores sin hacer (con JavaScript es una nota) */ ?>
+          <div class="saltea" role="alert">
+            <p><strong><?= count($faltanAntes) === 1 ? 'Te falta el paso ' : 'Te faltan los pasos ' ?><?= e($listaNumeros($faltanAntes)) ?>.</strong>
+              ¿Marcás el paso <?= $i + 1 ?> igual?</p>
+            <div class="saltea__botones">
+              <?php foreach (['todos' => 'Marcar también los anteriores', 'solo' => 'Marcar solo el paso ' . ($i + 1)] as $valor => $texto) : ?>
+                <form method="post">
+                  <?= Sesion::campoCsrf() ?>
+                  <input type="hidden" name="accion" value="paso">
+                  <input type="hidden" name="sesion" value="<?= e($sesion['id']) ?>">
+                  <input type="hidden" name="paso" value="<?= $id ?>">
+                  <input type="hidden" name="hecho" value="1">
+                  <input type="hidden" name="confirmado" value="<?= e($valor) ?>">
+                  <button class="boton<?= $valor === 'solo' ? ' boton--secundario' : '' ?>" type="submit"><?= e($texto) ?></button>
+                </form>
+              <?php endforeach; ?>
+              <a class="boton boton--secundario" href="<?= e(url('app/cocinar.php?sesion=' . $sesion['id'])) ?>#paso-<?= $id ?>">Cancelar</a>
+            </div>
+          </div>
+        <?php endif; ?>
       </li>
     <?php endforeach; ?>
   </ol>

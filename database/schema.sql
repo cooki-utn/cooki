@@ -9,7 +9,7 @@
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
-DROP TABLE IF EXISTS lista_compra_item, plan_comida, sugerencia_reemplazo, uso_ia, respuesta_ia, receta_ia,
+DROP TABLE IF EXISTS paso_ia_completado, lista_compra_item, plan_comida, sugerencia_reemplazo, uso_ia, respuesta_ia, receta_ia,
     intento_ingreso, recuperacion, contacto, paso_completado, sesion_cocina, favorito, receta_etiqueta, etiqueta,
     paso, receta_ingrediente, receta, despensa_item, usuario_tipo, restriccion_usuario, usuario_basico,
     sustitucion, sinonimo, ingrediente, categoria, usuario;
@@ -197,10 +197,12 @@ CREATE TABLE favorito (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ─────────────────────────── Modo cocina ───────────────────────────
+-- Una receta del recetario (receta_id) o de la IA (receta_ia_id, con su clave foránea más abajo): una de las dos.
 CREATE TABLE sesion_cocina (
     id                INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     usuario_id        INT UNSIGNED NOT NULL,
-    receta_id         INT UNSIGNED NOT NULL,
+    receta_id         INT UNSIGNED NULL,
+    receta_ia_id      INT UNSIGNED NULL,
     porciones         TINYINT      NOT NULL,
     estado            ENUM('en_curso','completada','abandonada') NOT NULL DEFAULT 'en_curso',
     stock_descontado  BOOLEAN      NOT NULL DEFAULT FALSE,  -- evita descontar dos veces
@@ -306,6 +308,19 @@ CREATE TABLE lista_compra_item (
     CONSTRAINT fk_lista_ingrediente FOREIGN KEY (ingrediente_id) REFERENCES ingrediente(id) ON DELETE CASCADE,
     CONSTRAINT fk_lista_receta FOREIGN KEY (receta_id) REFERENCES receta(id) ON DELETE SET NULL,
     CONSTRAINT fk_lista_receta_ia FOREIGN KEY (receta_ia_id) REFERENCES receta_ia(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Modo cocina con una receta de la IA: la sesión apunta a receta_ia, y los pasos hechos van por número (1, 2…)
+-- porque los pasos de la IA están en el JSON de receta_ia.contenido, no en la tabla paso.
+ALTER TABLE sesion_cocina
+    ADD CONSTRAINT fk_sesion_receta_ia FOREIGN KEY (receta_ia_id) REFERENCES receta_ia(id) ON DELETE CASCADE;
+
+CREATE TABLE paso_ia_completado (
+    sesion_id      INT UNSIGNED NOT NULL,
+    numero         TINYINT UNSIGNED NOT NULL,          -- 1 = el primer paso
+    completado_en  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (sesion_id, numero),
+    CONSTRAINT fk_pic_sesion FOREIGN KEY (sesion_id) REFERENCES sesion_cocina(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Plan semanal: una receta (del recetario o de la IA) por día y comida.

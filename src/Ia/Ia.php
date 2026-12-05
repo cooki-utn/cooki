@@ -125,6 +125,16 @@ final class Ia
                 'Para pedirle una receta a la IA, cargá al menos 2 ingredientes en tu despensa.'
             );
         }
+        // El ingrediente pedido ("con"): solo si está en el catálogo que ve la persona y no es algo que no come
+        $con = null;
+        if (isset($opciones['con'])) {
+            $con = (new RecetaIa($this->repo->catalogo($usuarioId), $this->repo->sinonimos()))->porId($opciones['con']);
+            if ($con === null || in_array($con['id'], $idsRestringidos, true)) {
+                $con = null;
+                unset($opciones['con']);
+            }
+        }
+        $estilo = $opciones['estilo'] ?? null;
         $niveles = [1 => 'poco', 2 => 'normal', 3 => 'mucho'];
         $datos = [
             'despensa' => array_map(fn (array $i) => array_filter([
@@ -135,11 +145,13 @@ final class Ia
             ], fn ($v) => $v !== null), $despensa),
             'basicos' => array_column($this->repo->basicos($usuarioId), 'nombre'),
             'no_usar' => array_column($restricciones, 'nombre'),
-            'opciones' => [
+            'opciones' => array_filter([
                 'porciones' => $opciones['porciones'],
                 'minutos_max' => $opciones['minutos'],
                 'tipo' => RecetaIa::TIPOS[$opciones['tipo']],
-            ],
+                'usar_si_o_si' => $con['nombre'] ?? null,
+                'que_sea' => $estilo === null ? null : RecetaIa::ESTILOS[$estilo],
+            ], fn ($valor) => $valor !== null),
             'evitar_titulos' => $evitar,
         ];
         $receta = $this->pedir(
@@ -148,7 +160,14 @@ final class Ia
             $datos,
             Instrucciones::receta(),
             Instrucciones::esquemaReceta(),
-            fn (RecetaIa $validador, array $json) => $validador->validar($json, $idsRestringidos)
+            function (RecetaIa $validador, array $json) use ($idsRestringidos, $estilo, $con): array {
+                $resultado = $validador->validar($json, $idsRestringidos, $estilo);
+                $ids = array_column($resultado['receta']['ingredientes'] ?? [], 'id');
+                if ($resultado['error'] === null && $con !== null && !in_array($con['id'], $ids, true)) {
+                    return ['receta' => null, 'error' => 'La receta no usa ' . mb_strtolower($con['nombre']) . '.'];
+                }
+                return $resultado;
+            }
         );
         $receta['pedido'] = ['opciones' => $opciones, 'evitar' => $evitar];
         return $this->repo->crearReceta($usuarioId, 'nueva', null, $receta);
@@ -394,11 +413,29 @@ final class Ia
     {
         $minutos = (int) ($opciones['minutos'] ?? 30);
         $tipo = (string) ($opciones['tipo'] ?? '');
-        return [
+        $estilo = (string) ($opciones['estilo'] ?? '');
+        // "con" (un ingrediente del catálogo) y "estilo" vienen del buscador de Recetas; solo van si están
+        return array_filter([
             'porciones' => max(1, min(RecetaIa::PORCIONES_MAX, (int) ($opciones['porciones'] ?? 2))),
             'minutos' => in_array($minutos, RecetaIa::MINUTOS, true) ? $minutos : 30,
             'tipo' => isset(RecetaIa::TIPOS[$tipo]) ? $tipo : 'almuerzo_cena',
-        ];
+            'con' => max(0, (int) ($opciones['con'] ?? 0)),
+            'estilo' => isset(RecetaIa::ESTILOS[$estilo]) ? $estilo : '',
+        ], fn ($valor) => $valor !== 0 && $valor !== '');
+    }
+
+    /**
+     * Lo que se buscó en Recetas, si es un ingrediente del catálogo que la persona puede ver ("pollo", "huevos").
+     * Así la IA recibe un ingrediente conocido y nunca el texto que se escribió.
+     * @return array{id: int, nombre: string, categoria_id: int}|null
+     */
+    public function ingredienteBuscado(int $usuarioId, string $texto): ?array
+    {
+        $texto = trim($texto);
+        if ($texto === '' || mb_strlen($texto) > 60) {
+            return null;
+        }
+        return (new RecetaIa($this->repo->catalogo($usuarioId), $this->repo->sinonimos()))->buscar($texto);
     }
 
     /**

@@ -55,6 +55,7 @@ mysql -u cooki -p cooki < database/migraciones/007-incremento-3.sql
 mysql -u cooki -p cooki < database/migraciones/008-nota-lista.sql
 mysql -u cooki -p cooki < database/migraciones/009-nota-hoy.sql
 mysql -u cooki -p cooki < database/migraciones/010-personalizar.sql      # tipos, 8 recetas y la bienvenida (una sola vez)
+mysql -u cooki -p cooki < database/migraciones/011-cocinar-ia.sql        # modo cocina con las recetas de la IA
 mysql -u cooki -p cooki < database/recetas.sql                           # el recetario nuevo
 ```
 
