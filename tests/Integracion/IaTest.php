@@ -569,4 +569,23 @@ final class IaTest extends TestCase
         [$estado] = (new Navegador())->json('POST', 'api/ia/receta', []);
         $this->assertSame(401, $estado);
     }
+
+    public function testDesdeRecetasPideUnaConElIngredienteBuscado(): void
+    {
+        $ia = $this->ia();
+        $zapallito = $ia->ingredienteBuscado($this->usuario, 'zapallitos');
+        $this->assertSame(5, $zapallito['id'] ?? null, 'Lo buscado se cruza con el catálogo (en plural también)');
+        $this->assertNull($ia->ingredienteBuscado($this->usuario, 'tarta'), 'Lo que no es un ingrediente no va');
+
+        $id = $ia->recetaNueva($this->usuario, ['con' => 5, 'estilo' => 'vegetariana', 'tipo' => 'almuerzo_cena']);
+        $receta = (new IaRepositorio($this->db))->receta($this->usuario, $id);
+        $this->assertSame(5, $receta['contenido']['pedido']['opciones']['con']);
+        $texto = ServidorIaFalso::pedidos($this->registro)[0]['pedido']['contents'][0]['parts'][0]['text'];
+        $this->assertStringContainsString('"usar_si_o_si": "Zapallito"', $texto);
+        $this->assertStringContainsString('"que_sea": "Vegetariana"', $texto);
+
+        // Si la receta no usa el ingrediente pedido, no sirve (la de mentira siempre es con zapallito)
+        $error = $this->falla(fn () => $ia->recetaNueva($this->usuario, ['con' => 7]));
+        $this->assertSame(ErrorIa::FORMATO, $error['motivo']);
+    }
 }

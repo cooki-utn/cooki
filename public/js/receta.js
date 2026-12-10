@@ -1,4 +1,4 @@
-// Detalle de receta: tildar los pasos para saber por dónde vas.
+// Detalle de receta (del recetario o de la IA): tildar los pasos para saber por dónde vas.
 // Lo tildado se recuerda en este navegador, por receta (no se guarda en la cuenta: eso será el modo cocina).
 const listaPasos = document.querySelector('.lista-pasos[data-receta]');
 
@@ -33,8 +33,25 @@ if (listaPasos) {
     }
   }
 
-  listaPasos.addEventListener('change', (evento) => {
-    if (evento.target.checked) window.sonar?.('birome');
+  // Si se tilda un paso con otro anterior sin tildar, se pregunta (sitio.js): solo este, también los anteriores
+  // o cancelar (vuelve a quedar sin tildar)
+  listaPasos.addEventListener('change', async (evento) => {
+    const check = evento.target;
+    const posicion = checks.indexOf(check);
+    const faltan = checks.slice(0, posicion).filter((anterior) => !anterior.checked);
+    if (check.checked && faltan.length && window.preguntarPasosAnteriores) {
+      const respuesta = await window.preguntarPasosAnteriores(
+        faltan.map((anterior) => checks.indexOf(anterior) + 1),
+        posicion + 1,
+      );
+      if (respuesta === 'no') {
+        check.checked = false;
+        check.focus();
+        return;
+      }
+      if (respuesta === 'todos') faltan.forEach((anterior) => { anterior.checked = true; });
+    }
+    if (check.checked) window.sonar?.('birome');
     else window.sonar?.('clic');
     actualizar();
   });

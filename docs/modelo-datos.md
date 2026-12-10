@@ -84,6 +84,15 @@ erDiagram
 | `usuario.nivel_cocina` · `usuario.comensales` (columnas nuevas, migración 010) | Nivel: 1 recién empieza, 2 se defiende, 3 se anima a todo (las recetas más difíciles bajan un poco). Comensales: de 1 a 5 ("5 o más"), las porciones con que se anota cada comida del plan. NULL = no lo contó | — | Entrega D |
 | `etiqueta` 5 a 9 (filas nuevas, migración 010) | `vegana`, `sin_lactosa`, `sin_huevo`, `rapida` (se calcula: 30 minutos o menos) y `merienda_salada`, con id fijo. Las reglas de cada tipo están en `Dominio\Tipos` (DEC-025) | — | Entrega D |
 
+### Arreglos del 26/11 (migración `011-cocinar-ia.sql`, DEC-027)
+
+| Tabla | Para qué | Relaciones | Se usa en |
+|---|---|---|---|
+| `sesion_cocina.receta_id` · `receta_ia_id` (columna nueva) | Una sesión del modo cocina es de una receta del recetario (`receta_id`) **o** de una de la IA (`receta_ia_id`), nunca las dos (lo controla `CocinaRepositorio`). `receta_id` ahora acepta NULL | → receta_ia (`CASCADE`) | `app/cocinar.php`, `app/receta-ia.php`, nota "Hoy" |
+| `paso_ia_completado` (tabla nueva) | Los pasos hechos de una receta de la IA, por número (1 = el primero), porque sus pasos están en el JSON de `receta_ia.contenido`. Clave: sesión y número | → sesion_cocina (`CASCADE`) | Modo cocina |
+
+Son **27 tablas**. Una receta de IA sin guardar que se está cocinando no se borra a los 7 días.
+
 ## Reglas importantes
 
 - No se puede borrar un ingrediente que usa alguna receta o despensa (la clave foránea lo impide y la página lo avisa).

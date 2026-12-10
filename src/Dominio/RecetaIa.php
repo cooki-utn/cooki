@@ -39,6 +39,14 @@ final class RecetaIa
         'con_lo_que_tengo' => 'Con lo que tengo',
     ];
 
+    /** Lo que se puede pedir de una receta nueva desde el filtro de tipo de Recetas (se revisa como una adaptación). */
+    public const ESTILOS = [
+        'sin_huevo' => 'Sin huevo',
+        'sin_tacc' => 'Sin TACC',
+        'sin_lactosa' => 'Sin lactosa',
+        'vegetariana' => 'Vegetariana',
+    ];
+
     private const CATEGORIA_LACTEOS = 3;
     private const CATEGORIA_HUEVOS = 5;
 
@@ -62,6 +70,8 @@ final class RecetaIa
     private array $porNombre = [];
     /** @var array<int, list<string>> id → slugs del nombre y de los sinónimos */
     private array $nombresDe = [];
+    /** @var array<int, array{id: int, nombre: string, categoria_id: int}> por id */
+    private array $porIdCatalogo = [];
 
     /**
      * @param list<array{id: int|string, nombre: string, categoria_id: int|string}> $ingredientes catálogo
@@ -78,6 +88,7 @@ final class RecetaIa
             $slug = self::singular(Texto::slug($ing['nombre']));
             $this->porNombre[$slug] = $fila;
             $this->nombresDe[$fila['id']][] = $slug;
+            $this->porIdCatalogo[$fila['id']] = $fila;
         }
         foreach ($sinonimos as $texto => $id) {
             $id = (int) $id;
@@ -100,11 +111,20 @@ final class RecetaIa
     }
 
     /**
+     * El ingrediente del catálogo con ese id, o null si no está (o la persona no lo puede ver).
+     * @return array{id: int, nombre: string, categoria_id: int}|null
+     */
+    public function porId(int $id): ?array
+    {
+        return $this->porIdCatalogo[$id] ?? null;
+    }
+
+    /**
      * Valida la receta que devolvió la IA y la deja en el formato que se guarda (receta_ia.contenido).
      *
      * @param mixed $json lo que devolvió la IA (ya decodificado)
      * @param list<int> $restringidos ids de los ingredientes que la persona no come
-     * @param ?string $adaptacion una clave de ADAPTACIONES, si es una receta adaptada
+     * @param ?string $adaptacion una clave de ADAPTACIONES, si es una receta adaptada (o de ESTILOS, si es nueva)
      * @return array{receta: ?array<string, mixed>, error: ?string}
      */
     public function validar(mixed $json, array $restringidos = [], ?string $adaptacion = null): array

@@ -89,7 +89,7 @@ docker compose exec web composer install
 | Comando                      | Qué hace                                                  | Con Docker                                           |
 | ---------------------------- | --------------------------------------------------------- | ---------------------------------------------------- |
 | `composer lint`              | Sintaxis de todos los .php + estilo PSR-12                | `docker compose exec web composer lint`              |
-| `composer test`              | 221 pruebas, unitarias y de páginas (sin la IA real)      | `docker compose exec web composer test`              |
+| `composer test`              | 228 pruebas, unitarias y de páginas (sin la IA real)      | `docker compose exec web composer test`              |
 | `composer servidor`          | Servidor PHP en http://localhost:8080 (sin Docker)        | —                                                    |
 | `php scripts/empaquetar.php` | Arma `cooki-hosting.zip` para subir al hosting            | `docker compose exec web php scripts/empaquetar.php` |
 | `docker compose down -v`     | Apagar y **borrar** la base local (se recrea al levantar) |                                                      |

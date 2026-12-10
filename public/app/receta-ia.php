@@ -4,13 +4,16 @@
  * Una receta que propuso la IA (incremento 3 · HU-30 y HU-31).
  *   receta-ia.php?id=N            → la receta: cada ingrediente con "lo tenés" o "te falta", los pasos,
  *                                   "Por qué esta receta" (o "Qué cambió", si es adaptada) y el sello "Sugerida por IA"
- *   POST accion=pedir             → receta nueva con lo que tenés (porciones, minutos, tipo). Viene de Mi cocina
+ *   POST accion=pedir             → receta nueva con lo que tenés (porciones, minutos, tipo y, desde Recetas, "con"
+ *                                   un ingrediente buscado y "estilo"). Viene de Mi cocina o de Recetas
  *   POST accion=otra id=N         → "Pedir otra": las mismas opciones, sin repetir las que ya vio
  *   POST accion=adaptar receta=N  → "Adaptar con IA" (HU-31): adaptacion y porciones. Viene de app/receta.php
  *   POST accion=reemplazo         → "¿Con qué lo reemplazo? (IA)" (HU-32): receta, ingrediente y porciones.
  *                                   La respuesta se guarda en la sesión y se ve una vez en app/receta.php
  *   POST accion=guardar|quitar    → la guarda en "Mis recetas de IA" (o la saca)
  *   POST accion=borrar            → la borra
+ * "Cocinar paso a paso" abre el modo cocina (app/cocinar.php, receta_ia=N) y los pasos se pueden tildar como en
+ * una receta del recetario (receta.js).
  * Lo que falta va a la lista con los formularios de app/lista.php (receta_ia=N). Con JavaScript (ia.js) los pedidos
  * a la IA van por la API y muestran "Pensando…"; sin JavaScript, son estos formularios comunes.
  */
@@ -24,6 +27,7 @@ use Cooki\Dominio\Porciones;
 use Cooki\Dominio\RecetaIa;
 use Cooki\Ia\ErrorIa;
 use Cooki\Ia\Ia;
+use Cooki\Repositorios\CocinaRepositorio;
 use Cooki\Repositorios\IaRepositorio;
 use Cooki\Repositorios\ListaRepositorio;
 use Cooki\Repositorios\RecetaRepositorio;
@@ -55,7 +59,10 @@ if (esPost()) {
             redirigir('app/receta-ia.php?id=' . $nueva);
         } catch (ErrorIa $e) {
             Sesion::avisar('error', $e->paraUsuario());
-            redirigir($accion === 'otra' ? 'app/receta-ia.php?id=' . $id : 'app/index.php#ia');
+            // Desde Recetas se vuelve a la misma búsqueda; si no, a Mi cocina
+            $volver = (string) ($_POST['volver'] ?? '');
+            $volver = preg_match('~^app/recetas\.php(\?[^#\s]*)?$~', $volver) === 1 ? $volver . '#ia' : 'app/index.php#ia';
+            redirigir($accion === 'otra' ? 'app/receta-ia.php?id=' . $id : $volver);
         }
     }
     if ($accion === 'adaptar') {
@@ -91,9 +98,10 @@ if (esPost()) {
     }
     if ($accion === 'guardar' || $accion === 'quitar') {
         $iaRepo->marcarGuardada($usuarioId, $id, $accion === 'guardar');
+        // Con un enlace a la lista, para ir a verlas todas
         Sesion::avisar('exito', $accion === 'guardar'
             ? 'Listo, la guardamos en Mis recetas de IA.'
-            : 'La sacamos de Mis recetas de IA.');
+            : 'La sacamos de Mis recetas de IA.', ['app/mis-recetas-ia.php', 'Ver mis recetas de IA →']);
         redirigir('app/receta-ia.php?id=' . $id);
     }
     if ($accion === 'borrar') {
@@ -113,6 +121,10 @@ $faltan = RecetaIa::faltantes($contenido);
 $pendientes = (new ListaRepositorio($db))->ingredientesPendientes($usuarioId);
 $esNueva = $receta['tipo'] === 'nueva';
 $volverReceta = 'app/receta-ia.php?id=' . $receta['id'];
+// Si ya la está cocinando, "Seguir cocinando" en lugar de "Cocinar paso a paso"
+$cocinando = (new CocinaRepositorio($db))->enCurso($usuarioId);
+$sigue = $cocinando !== null && (int) $cocinando['receta_ia_id'] === (int) $receta['id'] ? $cocinando : null;
+$porcionesIa = (int) $contenido['porciones'];
 
 $titulo = $receta['titulo'];
 require parcial('encabezado');
@@ -182,6 +194,23 @@ require parcial('encabezado');
     <?php endif; ?>
   </div>
 
+  <?php /* Modo cocina, igual que en las recetas del recetario (con las porciones de esta receta) */ ?>
+  <div class="empezar-cocina">
+    <?php if ($sigue !== null) : ?>
+      <a class="boton boton--cocinar" href="<?= e(url('app/cocinar.php?sesion=' . $sigue['id'])) ?>">
+        Seguir cocinando <small>(<?= e($sigue['hechos']) ?> de <?= e($sigue['pasos']) ?> pasos)</small>
+      </a>
+    <?php else : ?>
+      <form method="post" action="<?= e(url('app/cocinar.php')) ?>">
+        <?= Sesion::campoCsrf() ?>
+        <input type="hidden" name="accion" value="iniciar">
+        <input type="hidden" name="receta_ia" value="<?= e($receta['id']) ?>">
+        <button class="boton boton--cocinar" type="submit">Cocinar paso a paso <small>(<?= $porcionesIa ?> porci<?= $porcionesIa === 1 ? 'ón' : 'ones' ?>)</small></button>
+      </form>
+    <?php endif; ?>
+    <p class="texto-suave"><small>Letra grande, temporizadores y, al terminar, se descuenta de tu despensa lo que usaste.</small></p>
+  </div>
+
   <div class="detalle-receta">
     <section class="tarjeta" id="ingredientes">
       <h2>Ingredientes</h2>
@@ -226,16 +255,23 @@ require parcial('encabezado');
 
     <section class="tarjeta">
       <h2>Paso a paso</h2>
-      <ol class="lista-pasos">
+      <?php /* Cada paso se puede tildar para saber por dónde vas (receta.js lo recuerda en este navegador) */ ?>
+      <ol class="lista-pasos" data-receta="ia-<?= e($receta['id']) ?>">
         <?php foreach ($contenido['pasos'] as $paso) : ?>
           <li class="paso">
-            <span class="paso__texto"><?= e($paso['texto']) ?></span>
-            <?php if ($paso['minutos'] !== null) : ?>
-              <span class="etiqueta"><?= e($paso['minutos']) ?> min</span>
-            <?php endif; ?>
+            <label>
+              <input class="paso__check" type="checkbox">
+              <span class="paso__texto"><?= e($paso['texto']) ?></span>
+              <?php if ($paso['minutos'] !== null) : ?>
+                <span class="etiqueta"><?= e($paso['minutos']) ?> min</span>
+              <?php endif; ?>
+            </label>
           </li>
         <?php endforeach; ?>
       </ol>
+      <p class="pasos-acciones" hidden>
+        <button class="boton boton--secundario boton--chico" type="button" id="reiniciar-pasos">Empezar de nuevo</button>
+      </p>
     </section>
   </div>
 
@@ -247,6 +283,7 @@ require parcial('encabezado');
     <button class="boton boton--peligro boton--chico" type="submit">Borrar esta receta</button>
   </form>
 </article>
+<script src="<?= e(recurso('js/receta.js')) ?>" defer></script>
 <script src="<?= e(recurso('js/lista.js')) ?>" defer></script>
 <script src="<?= e(recurso('js/ia.js')) ?>" defer></script>
 <?php require parcial('pie'); ?>

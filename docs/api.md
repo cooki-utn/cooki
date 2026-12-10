@@ -225,6 +225,10 @@ Si la IA no puede, responde `{ "error": "..." }` con un mensaje para mostrar tal
 
 **Cuerpo:** `{ "porciones": 2, "minutos": 30, "tipo": "almuerzo_cena" }`. `minutos` es 15, 30 o 60; `tipo`,
 `almuerzo_cena`, `dulce` o `rapida`; `porciones`, de 1 a 8. Lo que no sirva se cambia por el valor por defecto.
+Desde Recetas, dos campos opcionales: `con` (id de un ingrediente del catálogo que la persona puede ver: la receta lo
+tiene que usar; si no es del catálogo o es algo que no come, se ignora) y `estilo` (`vegetariana`, `sin_tacc`,
+`sin_lactosa` o `sin_huevo`: se revisa como una adaptación). Si la IA devuelve una receta sin ese ingrediente o que no
+cumple el estilo, se rechaza (`502`). Ejemplo: `{ "porciones": 2, "minutos": 30, "tipo": "almuerzo_cena", "con": 5 }`.
 Para **"Pedir otra"**: `{ "otra_de": 12 }` (una receta de IA de la persona): usa las mismas opciones, le pide a la IA que
 no repita las que ya vio y no sale de la caché.
 

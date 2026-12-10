@@ -21,6 +21,13 @@ final class Puntaje
 {
     public const PESOS = [3 => 'Principal', 2 => 'Secundario', 1 => 'Accesorio'];
     public const GRUPOS = ['ahora' => 'Podés hacerla ahora', 'falta1' => 'Te falta 1', 'casi' => 'Casi'];
+    /** En Recetas, cada receta va en uno de estos grupos según cuántos ingredientes le faltan (en este orden). */
+    public const CUANTO_FALTA = [
+        'todo' => 'Tenés todo',
+        'falta1' => 'Te falta 1',
+        'pocas' => 'Te faltan pocas cosas',
+        'muchas' => 'Te faltan muchas cosas',
+    ];
 
     /**
      * Porcentaje (0–100) de ingredientes requeridos que el usuario tiene.
@@ -133,5 +140,34 @@ final class Puntaje
     {
         return [$b['puntaje'], $a['minutos'], $a['dificultad'], $a['titulo']]
             <=> [$a['puntaje'], $b['minutos'], $b['dificultad'], $b['titulo']];
+    }
+
+    /**
+     * El grupo de Recetas según cuántos ingredientes (no opcionales) faltan: 0 → todo, 1 → falta1,
+     * 2 o 3 → pocas (como "Casi" en Mi cocina) y 4 o más → muchas.
+     */
+    public static function cuantoFalta(int $faltan): string
+    {
+        return match (true) {
+            $faltan <= 0 => 'todo',
+            $faltan === 1 => 'falta1',
+            $faltan <= 3 => 'pocas',
+            default => 'muchas',
+        };
+    }
+
+    /**
+     * Orden de Recetas "por lo que tengo": primero las que tienen todo y después a medida que falta más
+     * (por grupo de cuantoFalta()); en el mismo grupo, la de más puntaje (o la que no tiene puntaje, al final),
+     * después la que menos le falta y por último por título.
+     *
+     * @param array{faltan: int, puntaje: ?int, titulo: string} $a
+     * @param array{faltan: int, puntaje: ?int, titulo: string} $b
+     */
+    public static function compararPorLoQueTengo(array $a, array $b): int
+    {
+        $grupos = array_flip(array_keys(self::CUANTO_FALTA));
+        return [$grupos[self::cuantoFalta($a['faltan'])], -($a['puntaje'] ?? -1_000_000), $a['faltan'], $a['titulo']]
+            <=> [$grupos[self::cuantoFalta($b['faltan'])], -($b['puntaje'] ?? -1_000_000), $b['faltan'], $b['titulo']];
     }
 }

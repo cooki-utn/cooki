@@ -20,14 +20,37 @@ if (cocinar) {
     return actual;
   }
 
+  // Cómo se ve un paso hecho (o sin hacer): la clase, el botón y lo que manda su formulario la próxima vez
+  function pintarPaso(paso, hecho) {
+    const boton = paso.querySelector('.paso-cocina__listo');
+    paso.classList.toggle('paso-cocina--hecho', hecho);
+    boton.setAttribute('aria-pressed', hecho ? 'true' : 'false');
+    boton.querySelector('.paso-cocina__etiqueta').textContent = hecho ? 'Hecho' : 'Listo';
+    paso.querySelector('.paso-cocina__form').elements.hecho.value = hecho ? '0' : '1';
+  }
+
   // ── Marcar pasos sin recargar ──
+  // Si se marca un paso y falta alguno anterior, primero se pregunta (sitio.js): marcar solo este, también los
+  // anteriores o cancelar. El servidor hace lo mismo sin JavaScript (cocinar.php?saltea=…).
   for (const form of cocinar.querySelectorAll('.paso-cocina__form')) {
     form.addEventListener('submit', async (evento) => {
       evento.preventDefault();
       const paso = form.closest('.paso-cocina');
-      const campoHecho = form.elements.hecho;
-      const marcar = campoHecho.value === '1';
+      const marcar = form.elements.hecho.value === '1';
       const boton = form.querySelector('.paso-cocina__listo');
+      const anteriores = pasos.slice(0, pasos.indexOf(paso)).filter((p) => !p.classList.contains('paso-cocina--hecho'));
+      let respuestaPregunta = 'solo';
+      if (marcar && anteriores.length && window.preguntarPasosAnteriores) {
+        respuestaPregunta = await window.preguntarPasosAnteriores(
+          anteriores.map((p) => pasos.indexOf(p) + 1),
+          pasos.indexOf(paso) + 1,
+        );
+        if (respuestaPregunta === 'no') {
+          boton.focus();
+          return;
+        }
+      }
+      form.elements.confirmado.value = respuestaPregunta;
       boton.disabled = true;
       try {
         const respuesta = await fetch(form.action, {
@@ -36,10 +59,8 @@ if (cocinar) {
           body: new FormData(form),
         });
         if (!respuesta.ok) throw new Error(String(respuesta.status));
-        paso.classList.toggle('paso-cocina--hecho', marcar);
-        boton.setAttribute('aria-pressed', marcar ? 'true' : 'false');
-        boton.querySelector('.paso-cocina__etiqueta').textContent = marcar ? 'Hecho' : 'Listo';
-        campoHecho.value = marcar ? '0' : '1';
+        pintarPaso(paso, marcar);
+        if (marcar && respuestaPregunta === 'todos') anteriores.forEach((p) => pintarPaso(p, true));
         window.sonar?.(marcar ? 'birome' : 'clic');
         const siguiente = actualizarProgreso();
         if (marcar && siguiente) {

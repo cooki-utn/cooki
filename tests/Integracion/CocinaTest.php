@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Cooki\Tests\Integracion;
 
 use Cooki\Db;
+use Cooki\Repositorios\IaRepositorio;
 use Cooki\Repositorios\UsuarioRepositorio;
 use PDOException;
 use PHPUnit\Framework\TestCase;
@@ -107,5 +108,97 @@ final class CocinaTest extends TestCase
         $hechos = Db::conexion()->query('SELECT COUNT(*) FROM paso_completado WHERE sesion_id = ' . (int) $m[1]);
         $this->assertSame(0, (int) $hechos->fetchColumn());
         $this->assertSame(302, $estado);
+    }
+
+    /** "Listo" en un paso; devuelve adónde redirige. */
+    private static function marcar(Navegador $web, int $sesion, int $paso, string $confirmado = ''): string
+    {
+        $campos = ['accion' => 'paso', 'sesion' => $sesion, 'paso' => $paso, 'hecho' => '1'];
+        if ($confirmado !== '') {
+            $campos['confirmado'] = $confirmado;
+        }
+        [, , $aDonde] = $web->post('app/cocinar.php', $campos);
+        return (string) $aDonde;
+    }
+
+    /** @return int la sesión que abrió "Cocinar paso a paso" */
+    private static function sesion(string $destino): int
+    {
+        preg_match('#sesion=(\d+)#', $destino, $m);
+        return (int) ($m[1] ?? 0);
+    }
+
+    public function testSiSalteaUnPasoPreguntaAntesDeMarcarlo(): void
+    {
+        $web = new Navegador();
+        $web->ingresar($this->email, 'Usuario1234');
+        [, , $destino] = $web->post('app/cocinar.php', ['accion' => 'iniciar', 'receta' => 1, 'porciones' => 4]);
+        $sesion = self::sesion($destino);
+        $pasos = Db::conexion()->query('SELECT id FROM paso WHERE receta_id = 1 ORDER BY numero')
+            ->fetchAll(\PDO::FETCH_COLUMN);
+        $tercero = (int) $pasos[2];
+
+        // Sin decir qué hacer (sin JavaScript): no lo marca y la página pregunta en ese paso
+        $aDonde = self::marcar($web, $sesion, $tercero);
+        $this->assertStringContainsString("saltea={$tercero}", $aDonde);
+        [, $html] = $web->get("app/cocinar.php?sesion={$sesion}&saltea={$tercero}");
+        $this->assertStringContainsString('Te faltan los pasos 1 y 2.', $html);
+        $this->assertStringContainsString('<strong data-hechos>0</strong>', $html);
+
+        // "Marcar solo este"
+        self::marcar($web, $sesion, $tercero, 'solo');
+        [, $html] = $web->get("app/cocinar.php?sesion={$sesion}");
+        $this->assertStringContainsString('<strong data-hechos>1</strong>', $html);
+
+        // "Marcar también los anteriores": el 5 con el 1, 2 y 4 sin hacer
+        self::marcar($web, $sesion, (int) $pasos[4], 'todos');
+        [, $html] = $web->get("app/cocinar.php?sesion={$sesion}");
+        $this->assertStringContainsString('<strong data-hechos>5</strong>', $html);
+    }
+
+    public function testCocinarUnaRecetaDeLaIaYDescontar(): void
+    {
+        // Una receta de la IA como queda guardada (RecetaIa::validar): papa del catálogo, cebolla y sal (básico)
+        $id = (new IaRepositorio(Db::conexion()))->crearReceta($this->usuario, 'nueva', null, [
+            'titulo' => 'Papas con cebolla de la IA', 'descripcion' => '', 'porciones' => 2,
+            'minutos_prep' => 10, 'minutos_coccion' => 20, 'dificultad' => 1, 'etiquetas' => [],
+            'ingredientes' => [
+                ['id' => 1, 'nombre' => 'Papa', 'categoria_id' => 1, 'cantidad' => 500.0, 'unidad' => 'g'],
+                ['id' => 2, 'nombre' => 'Cebolla', 'categoria_id' => 1, 'cantidad' => 1.0, 'unidad' => 'u'],
+                ['id' => null, 'nombre' => 'Romero fresco', 'categoria_id' => null, 'cantidad' => null, 'unidad' => ''],
+            ],
+            'pasos' => [['texto' => 'Cortar todo.', 'minutos' => null], ['texto' => 'Hornear.', 'minutos' => 20]],
+            'por_que' => '', 'cambios' => [],
+        ]);
+        $web = new Navegador();
+        $web->ingresar($this->email, 'Usuario1234');
+        [, $html] = $web->get("app/receta-ia.php?id={$id}");
+        $this->assertStringContainsString('name="receta_ia" value="' . $id . '"', $html, 'Tiene "Cocinar paso a paso"');
+        $this->assertStringContainsString('class="paso__check"', $html, 'Los pasos se pueden tildar');
+
+        [, , $destino] = $web->post('app/cocinar.php', ['accion' => 'iniciar', 'receta_ia' => $id]);
+        $sesion = self::sesion($destino);
+        $this->assertGreaterThan(0, $sesion);
+        [, $html] = $web->get("app/cocinar.php?sesion={$sesion}");
+        $this->assertStringContainsString('Papas con cebolla de la IA', $html);
+        $this->assertStringContainsString('<strong data-hechos>0</strong> de 2 pasos', $html);
+        $this->assertStringContainsString('data-segundos="1200"', $html, 'El paso 2 tiene temporizador');
+        $this->assertStringContainsString('Papa:</strong>', $html, 'Se descuenta lo que está en el catálogo');
+
+        // Los pasos van por número; el 2 sin el 1 pregunta antes
+        $aDonde = self::marcar($web, $sesion, 2);
+        $this->assertStringContainsString('saltea=2', $aDonde);
+        self::marcar($web, $sesion, 1);
+        self::marcar($web, $sesion, 9, 'solo');
+        [, $cocina] = $web->get('app/index.php');
+        $this->assertStringContainsString('Estás cocinando <strong>Papas con cebolla de la IA</strong>', $cocina);
+        $this->assertStringContainsString('(1 de 2 pasos)', $cocina, 'El paso 9 no existe: no se marca');
+
+        $web->post('app/cocinar.php', ['accion' => 'terminar', 'sesion' => $sesion, 'descontar' => [1, 2]]);
+        $despensa = $this->despensa();
+        $this->assertSame('0.50', $despensa[1]['cantidad'], '1 kg de papa menos 500 g');
+        $this->assertSame(0, (int) $despensa[2]['nivel'], 'La cebolla se usó entera');
+        [, , $aDonde] = $web->get("app/cocinar.php?sesion={$sesion}");
+        $this->assertStringContainsString("receta-ia.php?id={$id}", $aDonde, 'Terminada, vuelve a la receta de la IA');
     }
 }

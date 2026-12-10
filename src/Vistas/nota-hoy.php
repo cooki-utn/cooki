@@ -2,7 +2,7 @@
 
 /**
  * Mi cocina: la nota "Hoy" con lo que dice el plan semanal para el almuerzo y la cena de hoy (HU-35).
- * Las recetas del recetario tienen "Cocinar" (el modo cocina, con las porciones del plan); las de IA, "Ver la receta".
+ * Las recetas tienen "Cocinar" (el modo cocina): las del recetario con las porciones del plan; las de IA, con las suyas.
  * Se cierra y se despliega como la nota de la lista (Sesion::notaHoy()):
  *   abierta  → la nota entera, con la ✕ para cerrarla
  *   cerrada  → un recuadro chico ("Hoy · 2 comidas") que la vuelve a desplegar
@@ -65,6 +65,12 @@ $cuantasHoy = count($comidasHoy);
             <?php else : ?>
               <a href="<?= e(url('app/receta-ia.php?id=' . $comida['receta_ia_id'])) ?>"><?= e($comida['titulo']) ?></a>
               <small>(de IA)</small>
+              <form class="nota-hoy__cocinar" method="post" action="<?= e(url('app/cocinar.php')) ?>">
+                <?= Sesion::campoCsrf() ?>
+                <input type="hidden" name="accion" value="iniciar">
+                <input type="hidden" name="receta_ia" value="<?= e($comida['receta_ia_id']) ?>">
+                <button class="boton boton--chico" type="submit">Cocinar<span class="solo-lectores"> <?= e($comida['titulo']) ?></span></button>
+              </form>
             <?php endif; ?>
           </li>
         <?php endforeach; ?>

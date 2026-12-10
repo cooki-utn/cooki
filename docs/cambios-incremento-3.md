@@ -6,7 +6,8 @@
 > Ninguna usa la IA real. El lint queda limpio.
 > **Detalle de cada entrega:** [cambios-incremento-3-a.md](cambios-incremento-3-a.md),
 > [cambios-incremento-3-b.md](cambios-incremento-3-b.md), [cambios-incremento-3-c.md](cambios-incremento-3-c.md) y
-> [cambios-incremento-3-d.md](cambios-incremento-3-d.md).
+> [cambios-incremento-3-d.md](cambios-incremento-3-d.md). Después, los arreglos del 26/11 (228 pruebas):
+> [cambios-incremento-3-e.md](cambios-incremento-3-e.md).
 
 ## 1. Objetivos
 
@@ -48,6 +49,7 @@ las recomendaciones y los gustos las ordenan (DEC-026).
 | `008-nota-lista.sql` | `usuario.nota_lista` | A |
 | `009-nota-hoy.sql` | `usuario.nota_hoy` | C |
 | `010-personalizar.sql` | Tipos 5 a 9, 8 recetas nuevas, `usuario_tipo`, `usuario.nivel_cocina` y `usuario.comensales` | D |
+| `011-cocinar-ia.sql` | `sesion_cocina.receta_ia_id` y `paso_ia_completado` (modo cocina con las recetas de la IA) | Arreglos 26/11 |
 
 En una base que ya existe se importan en orden, una sola vez cada una. Detalle en [modelo-datos.md](modelo-datos.md).
 
@@ -77,6 +79,7 @@ Contrato completo en [api.md](api.md).
 | Entrega B | 182 | `RecetaIaTest` (13), `ClienteGeminiTest` (5), `IaTest` (16) y 3 de páginas de la IA |
 | Entrega C | 204 | `PlanSemanalTest` (13) y `PlanTest` (9) |
 | Entrega D | 221 | `TiposTest` (5), `PerfilTest` (5), `BienvenidaTest` (4), `SugerenciasTest` (2) y 1 del importador |
+| Arreglos del 26/11 | 228 | `PuntajeTest` (2), `PasosTest` (1), `RecomendacionTest` (1), `CocinaTest` (2) e `IaTest` (1) |
 
 ## 7. Lo que queda a futuro
 
